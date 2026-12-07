@@ -313,8 +313,10 @@ class GuildManager {
       if (!this.userJoinTimestamps[guild.id]) this.userJoinTimestamps[guild.id] = {};
       const now = Date.now();
       const inVoice = new Set();
+      const voiceChannels = [];
       guild.channels.cache.forEach(channel => {
         if (channel.type === 2) {
+          voiceChannels.push(channel);
           for (const [userId, member] of channel.members) {
             inVoice.add(userId);
             if (!this.userJoinTimestamps[guild.id][userId]) {
@@ -331,7 +333,7 @@ class GuildManager {
       }
 
       const state = this.getGuildState(guild.id);
-      const channel = this.getMostPopulatedVoiceChannel(guild);
+      const channel = this.getMostPopulatedVoiceChannel(guild, voiceChannels);
 
       if (state.currentChannelId) {
         const curr = guild.channels.cache.get(state.currentChannelId);
@@ -365,28 +367,27 @@ class GuildManager {
     });
   }
 
-  getMostPopulatedVoiceChannel(guild) {
+  getMostPopulatedVoiceChannel(guild, voiceChannels) {
     let maxMembers = 0;
     let targetChannel = null;
     const now = Date.now();
     const gcfg = config.guilds[guild.id] || {};
     const ignored = new Set(gcfg.ignoredVoiceChannels || []);
 
-    guild.channels.cache.forEach(channel => {
-      if (channel.type === 2) {
-        if (ignored.has(channel.id)) return;
-        let count = 0;
-        for (const [userId, member] of channel.members) {
-          const joinMap = this.userJoinTimestamps[guild.id] || {};
-          if (this.client.user && userId === this.client.user.id) continue;
-          if (joinMap[userId] && now - joinMap[userId] >= MIN_STABLE_MS) {
-            count++;
-          }
+    const channels = voiceChannels || Array.from(guild.channels.cache.values()).filter(c => c.type === 2);
+    channels.forEach(channel => {
+      if (ignored.has(channel.id)) return;
+      let count = 0;
+      for (const [userId, member] of channel.members) {
+        const joinMap = this.userJoinTimestamps[guild.id] || {};
+        if (this.client.user && userId === this.client.user.id) continue;
+        if (joinMap[userId] && now - joinMap[userId] >= MIN_STABLE_MS) {
+          count++;
         }
-        if (count > maxMembers) {
-          maxMembers = count;
-          targetChannel = channel;
-        }
+      }
+      if (count > maxMembers) {
+        maxMembers = count;
+        targetChannel = channel;
       }
     });
     return targetChannel;
